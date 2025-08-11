@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NGO Dashboard - Nourish Network</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <nav class="navbar">
+        <div class="container">
+            <div class="logo">Nourish Network</div>
+            <ul class="nav-links">
+                <li><a href="#" id="user-name"></a></li>
+                <li><a href="#" id="logout-btn" class="btn btn-outline">Logout</a></li>
+            </ul>
+        </div>
+    </nav>
+
+    <div class="dashboard">
+        <div class="container">
+            <div class="dashboard-header">
+                <h1>NGO Dashboard</h1>
+                <div class="filters">
+                    <input type="text" id="location-filter" placeholder="Filter by location">
+                    <select id="status-filter">
+                        <option value="">All Status</option>
+                        <option value="available">Available</option>
+                        <option value="accepted">Accepted</option>
+                        <option value="completed">Completed</option>
+                        <option value="expired">Expired</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="donation-list" id="donation-list">
+                <!-- Donations will be loaded here -->
+            </div>
+        </div>
+    </div>
+
+    <style>
+        .filters {
+            display: flex;
+            gap: 1rem;
+        }
+
+        .filters input,
+        .filters select {
+            padding: 0.5rem;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-family: inherit;
+        }
+
+        .donation-card {
+            position: relative;
+        }
+
+        .donation-card .accept-btn {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+        }
+
+        .donation-card .donor-info {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid #eee;
+        }
+    </style>
+
+    <script>
+        // Check authentication
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user'));
+
+        if (!token || !user || user.role !== 'ngo') {
+            window.location.href = 'login.html';
+        }
+
+        // Set user name
+        document.getElementById('user-name').textContent = user.name;
+
+        // Logout handler
+        document.getElementById('logout-btn').addEventListener('click', (e) => {
+            e.preventDefault();
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = 'login.html';
+        });
+
+        // Load donations with filters
+        async function loadDonations() {
+            const location = document.getElementById('location-filter').value;
+            const status = document.getElementById('status-filter').value;
+
+            try {
+                let url = 'http://localhost:5000/api/donations';
+                const params = new URLSearchParams();
+                if (location) params.append('location', location);
+                if (status) params.append('status', status);
+                if (params.toString()) url += `?${params.toString()}`;
+
+                const response = await fetch(url, {
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                const donations = await response.json();
+                const donationList = document.getElementById('donation-list');
+                donationList.innerHTML = '';
+
+                donations.forEach(donation => {
+                    const card = document.createElement('div');
+                    card.className = 'donation-card';
+                    card.innerHTML = `
+                        <h3>${donation.foodType}</h3>
+                        <p><strong>Quantity:</strong> ${donation.quantity}</p>
+                        <p><strong>Location:</strong> ${donation.location}</p>
+                        <p><strong>Expiry:</strong> ${new Date(donation.expiryTime).toLocaleString()}</p>
+                        <p><strong>Status:</strong> <span class="status status-${donation.status}">${donation.status}</span></p>
+                        <div class="donor-info">
+                            <p><strong>Donor:</strong> ${donation.donorId.name}</p>
+                            <p><strong>Donor Location:</strong> ${donation.donorId.location}</p>
+                        </div>
+                        ${donation.status === 'available' ? 
+                            `<button class="btn btn-primary accept-btn" onclick="acceptDonation('${donation._id}')">Accept Donation</button>` : 
+                            ''}
+                    `;
+                    donationList.appendChild(card);
+                });
+            } catch (error) {
+                console.error('Error loading donations:', error);
+                alert('Error loading donations');
+            }
+        }
+
+        // Accept donation
+        async function acceptDonation(donationId) {
+            try {
+                const response = await fetch(`http://localhost:5000/api/donations/${donationId}/accept`, {
+                    method: 'PATCH',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    }
+                });
+
+                const data = await response.json();
+                
+                if (response.ok) {
+                    loadDonations();
+                    alert('Donation accepted successfully!');
+                } else {
+                    alert(data.message || 'Error accepting donation. Please try again.');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('Network error. Please check your connection and try again.');
+            }
+        }
+
+        // Filter handlers
+        document.getElementById('location-filter').addEventListener('input', loadDonations);
+        document.getElementById('status-filter').addEventListener('change', loadDonations);
+
+        // Initial load
+        loadDonations();
+    </script>
+</body>
+</html> 
